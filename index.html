@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>元素探究：分析與歸納</title>
+    <style>
+        :root {
+            --bg-color: #2c3e50;
+            --slot-bg: #95a5a6;
+            
+            /* 學生可用的 7 種顏色 (對應彩虹色系，但不預設意義) */
+            --uc-0: #ffffff; /* 預設白 */
+            --uc-1: #ffadad; /* 紅 */
+            --uc-2: #ffd6a5; /* 橘 */
+            --uc-3: #fdffb6; /* 黃 */
+            --uc-4: #caffbf; /* 綠 */
+            --uc-5: #9bf6ff; /* 藍 */
+            --uc-6: #a0c4ff; /* 靛 */
+            --uc-7: #bdb2ff; /* 紫 */
+        }
+
+        body {
+            font-family: 'Microsoft JhengHei', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0; padding: 5px;
+            display: flex; flex-direction: column;
+            height: 100vh; color: white;
+            box-sizing: border-box; overflow: hidden;
+        }
+
+        header { 
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 5px 10px; background: rgba(0,0,0,0.2); border-radius: 8px;
+            margin-bottom: 5px; flex-shrink: 0;
+        }
+        
+        h1 { margin: 0; font-size: 1.1rem; }
+        
+        .btn-group { display: flex; gap: 10px; }
+        
+        button {
+            border: none; padding: 6px 15px; font-size: 0.9rem; font-weight: bold; 
+            border-radius: 20px; cursor: pointer; transition: transform 0.1s;
+        }
+        button:active { transform: scale(0.95); }
+        
+        .btn-check { background: #f1c40f; color: #333; box-shadow: 0 3px 0 #b7950b; }
+        .btn-reveal { background: #3498db; color: white; box-shadow: 0 3px 0 #2980b9; }
+
+        /* 遊戲區 */
+        .game-area { flex-grow: 1; display: flex; flex-direction: column; gap: 5px; overflow: hidden; position: relative; }
+
+        /* 週期表網格 */
+        .table-container {
+            flex-grow: 1; overflow: auto; background: #ecf0f1; border-radius: 8px;
+            padding: 10px; display: flex; justify-content: center; align-items: flex-start;
+        }
+
+        .periodic-table {
+            display: grid; 
+            grid-template-columns: 30px repeat(7, minmax(72px, 1fr));
+            grid-auto-rows: min-content; 
+            gap: 4px; 
+            width: 100%; min-width: 650px;
+        }
+
+        .header-cell {
+            color: #333; font-size: 0.7rem; text-align: center; font-weight: bold;
+            background: #bdc3c7; border-radius: 3px; padding: 4px 0;
+            display: flex; flex-direction: column; justify-content: center;
+        }
+        .chem-formula { font-family: serif; color: #c0392b; font-size: 0.8rem; }
+        
+        .row-label {
+            color: #333; font-size: 0.8rem; font-weight: bold;
+            display: flex; align-items: center; justify-content: center;
+            background: #dcdcdc; border-radius: 3px;
+        }
+
+        .slot {
+            aspect-ratio: 2/3; background: var(--slot-bg); border-radius: 4px;
+            position: relative; border: 2px dashed rgba(0,0,0,0.1);
+            display: flex; justify-content: center; align-items: center;
+        }
+
+        /* 底部卡牌區 */
+        .deck-container {
+            height: 140px; background: rgba(0,0,0,0.3); padding: 8px;
+            border-radius: 8px; display: flex; align-items: center; gap: 10px;
+            overflow-x: auto; flex-shrink: 0; border-top: 1px solid rgba(255,255,255,0.2);
+        }
+
+        /* --- 卡牌設計 --- */
+        .card {
+            width: 70px; height: 105px;
+            border-radius: 6px; border: 2px solid #555; 
+            background: var(--uc-0); /* 預設白色 */
+            flex-shrink: 0; display: flex; flex-direction: column;
+            position: relative; cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            user-select: none; transition: background 0.2s;
+        }
+        
+        .slot .card { width: 100%; height: 100%; border-width: 1px; }
+
+        .card-header {
+            font-size: 0.6rem; padding: 2px 4px; font-weight: bold;
+            display: flex; justify-content: space-between;
+            background: rgba(0,0,0,0.05); pointer-events: none;
+        }
+        .mass { color: #c0392b; }
+
+        .card-body {
+            flex-grow: 1; display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            text-align: center; padding: 0 2px; pointer-events: none;
+        }
+        .sym { font-size: 1.8rem; font-weight: 900; line-height: 1; color: #2c3e50; }
+        .name { font-size: 0.7rem; font-weight: bold; color: #333; }
+        .desc { 
+            font-size: 0.5rem; line-height: 1.1; color: #444; 
+            overflow: hidden; height: 35px; width: 95%;
+            background: rgba(255,255,255,0.6); border-radius: 3px;
+            pointer-events: none;
+        }
+
+        /* 塗色按鈕 (畫筆) */
+        .paint-btn {
+            position: absolute; top: 2px; right: 2px;
+            width: 20px; height: 20px; border-radius: 50%;
+            background: white; border: 1px solid #888;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 12px; cursor: pointer; z-index: 10;
+            box-shadow: 0 2px 2px rgba(0,0,0,0.2);
+        }
+        .paint-btn:active { transform: scale(0.9); }
+        .paint-btn::after { content: '🎨'; font-size: 10px; }
+
+        /* 學生塗色樣式 Classes */
+        .uc-0 { background: var(--uc-0); }
+        .uc-1 { background: var(--uc-1); }
+        .uc-2 { background: var(--uc-2); }
+        .uc-3 { background: var(--uc-3); }
+        .uc-4 { background: var(--uc-4); }
+        .uc-5 { background: var(--uc-5); }
+        .uc-6 { background: var(--uc-6); }
+        .uc-7 { background: var(--uc-7); }
+
+        /* 互動狀態 */
+        .card.selected { border-color: #3498db; transform: translateY(-15px); box-shadow: 0 10px 15px rgba(0,0,0,0.3); z-index: 100; }
+        
+        /* 結果驗證樣式 */
+        .card.pos-correct { border: 3px solid #27ae60; } /* 位置正確 */
+        .card.pos-wrong { border: 3px solid #e74c3c; }   /* 位置錯誤 */
+
+        /* 顯示正確答案顏色模式 (覆蓋學生顏色) */
+        .reveal-mode .card[data-ans-g="1"] { background: var(--uc-1) !important; }
+        .reveal-mode .card[data-ans-g="2"] { background: var(--uc-2) !important; }
+        .reveal-mode .card[data-ans-g="3"] { background: var(--uc-3) !important; }
+        .reveal-mode .card[data-ans-g="4"] { background: var(--uc-4) !important; }
+        .reveal-mode .card[data-ans-g="5"] { background: var(--uc-5) !important; }
+        .reveal-mode .card[data-ans-g="6"] { background: var(--uc-6) !important; }
+        .reveal-mode .card[data-ans-g="7"] { background: var(--uc-7) !important; }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); display: none;
+            justify-content: center; align-items: center; z-index: 999;
+        }
+        .modal-card {
+            width: 280px; background: white; border-radius: 15px; padding: 20px;
+            display: flex; flex-direction: column; align-items: center; text-align: center;
+        }
+        .modal-close {
+            margin-top: 15px; background: #e74c3c; color: white; width: 100%; padding: 10px; border-radius: 10px; border:none; font-size:1rem;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>自行分類與歸納</h1>
+        <div class="btn-group">
+            <button class="btn-check" onclick="checkPositions()">1. 檢查位置</button>
+            <button class="btn-reveal" onclick="toggleRevealColors()">2. 揭曉分類顏色</button>
+        </div>
+    </header>
+
+    <div class="game-area" id="gameArea">
+        <div class="table-container">
+            <div class="periodic-table">
+                <div></div>
+                <div class="header-cell">I<div class="chem-formula">R₂O</div></div>
+                <div class="header-cell">II<div class="chem-formula">RO</div></div>
+                <div class="header-cell">III<div class="chem-formula">R₂O₃</div></div>
+                <div class="header-cell">IV<div class="chem-formula">RO₂</div></div>
+                <div class="header-cell">V<div class="chem-formula">R₂O₅</div></div>
+                <div class="header-cell">VI<div class="chem-formula">RO₃</div></div>
+                <div class="header-cell">VII<div class="chem-formula">R₂O₇</div></div>
+
+                <div class="row-label">2</div>
+                <div class="slot" data-r="2" data-g="1"></div><div class="slot" data-r="2" data-g="2"></div>
+                <div class="slot" data-r="2" data-g="3"></div><div class="slot" data-r="2" data-g="4"></div>
+                <div class="slot" data-r="2" data-g="5"></div><div class="slot" data-r="2" data-g="6"></div>
+                <div class="slot" data-r="2" data-g="7"></div>
+
+                <div class="row-label">3</div>
+                <div class="slot" data-r="3" data-g="1"></div><div class="slot" data-r="3" data-g="2"></div>
+                <div class="slot" data-r="3" data-g="3"></div><div class="slot" data-r="3" data-g="4"></div>
+                <div class="slot" data-r="3" data-g="5"></div><div class="slot" data-r="3" data-g="6"></div>
+                <div class="slot" data-r="3" data-g="7"></div>
+
+                <div class="row-label">4</div>
+                <div class="slot" data-r="4" data-g="1"></div><div class="slot" data-r="4" data-g="2"></div>
+                <div class="slot" data-r="4" data-g="3"></div>
+                <div class="slot" data-r="4" data-g="4"></div>
+                <div class="slot" data-r="4" data-g="5"></div><div class="slot" data-r="4" data-g="6"></div>
+                <div class="slot" data-r="4" data-g="7"></div>
+            </div>
+        </div>
+
+        <div class="deck-container" id="deck"></div>
+    </div>
+
+    <div class="modal-overlay" id="infoModal" onclick="closeModal()">
+        <div class="modal-card" onclick="event.stopPropagation()">
+            <h2 id="mTitle"></h2>
+            <div id="mDesc" style="font-size:1.1rem; line-height:1.6; color:#333; margin-bottom:15px; text-align: left;"></div>
+            <button class="modal-close" onclick="closeModal()">關閉</button>
+        </div>
+    </div>
+
+    <script>
+    window.addEventListener('load', function() {
+        
+        const deck = document.getElementById('deck');
+        const gameArea = document.getElementById('gameArea');
+        const modal = document.getElementById('infoModal');
+        let selectedCard = null;
+        let isRevealMode = false;
+
+        // 資料庫：請注意 desc 描述是學生分類的依據
+        const elementsData = [
+            // Group 1
+            { s: "Li", name:"鋰", m: 6.9, r: 2, g: 1, desc: "輕金屬，放入水中會產生氣泡。氧化物公式為 Li₂O。" },
+            { s: "Na", name:"鈉", m: 23.0, r: 3, g: 1, desc: "銀白色軟金屬，投入水中劇烈反應。氧化物公式為 Na₂O。" },
+            { s: "K",  name:"鉀", m: 39.1, r: 4, g: 1, desc: "非常活潑，投入水中會燃燒。氧化物公式為 K₂O。" },
+            // Group 2
+            { s: "Be", name:"鈹", m: 9.0, r: 2, g: 2, desc: "灰白色金屬。氧化物公式為 BeO。" },
+            { s: "Mg", name:"鎂", m: 24.3, r: 3, g: 2, desc: "燃燒時發出強烈白光。氧化物公式為 MgO。" },
+            { s: "Ca", name:"鈣", m: 40.1, r: 4, g: 2, desc: "與水反應產生白色沉澱。氧化物公式為 CaO。" },
+            // Group 3
+            { s: "B",  name:"硼", m: 10.8,r: 2, g: 3, desc: "黑色固體。氧化物公式為 B₂O₃。" },
+            { s: "Al", name:"鋁", m: 27.0, r: 3, g: 3, desc: "地殼中最多的金屬，表面有緻密氧化層。氧化物公式為 Al₂O₃。" },
+            // Group 4
+            { s: "C", name:"碳", m: 12.01, r: 2, g: 4, desc: "黑色固體。可形成多種化合物。氧化物為 CO₂ (一個C配兩個O)。" },
+            { s: "Si", name:"矽", m: 28.1, r: 3, g: 4, desc: "暗藍色半導體。性質介於金屬非金屬間。氧化物為 SiO₂ (一個Si配兩個O)。" },
+            // Group 5
+            { s: "N",  name:"氮", m: 14.0, r: 2, g: 5, desc: "空氣主要成分。氧化物最高價為 N₂O₅。" },
+            { s: "P",  name:"磷", m: 31.0, r: 3, g: 5, desc: "易燃固體。氧化物為 P₂O₅。" },
+            { s: "As", name:"砷", m: 74.9, r: 4, g: 5, desc: "類金屬有毒。氧化物為 As₂O₅。" },
+            // Group 6
+            { s: "O",  name:"氧", m: 16.0, r: 2, g: 6, desc: "助燃氣體。生物呼吸所需。" },
+            { s: "S",  name:"硫", m: 32.1, r: 3, g: 6, desc: "黃色固體，溫泉味。氧化物為 SO₃。" },
+            { s: "Se", name:"硒", m: 79.0, r: 4, g: 6, desc: "光敏材料。氧化物為 SeO₃。" },
+            // Group 7
+            { s: "F",  name:"氟", m: 19.0, r: 2, g: 7, desc: "極活潑非金屬，具強腐蝕性。" },
+            { s: "Cl", name:"氯", m: 35.5, r: 3, g: 7, desc: "黃綠色氣體，有漂白性。氧化物為 Cl₂O₇。" },
+            { s: "Br", name:"溴", m: 79.9, r: 4, g: 7, desc: "紅棕色液體，易揮發。氧化物為 Br₂O₇。" },
+            // Mystery
+            { s: "?", name:"類鋁", m: "???", r: 4, g: 3, desc: "預測：性質類似鋁，但熔點極低。", isMystery: true },
+            { s: "?", name:"類矽", m: "???", r: 4, g: 4, desc: "預測：性質類似矽，灰色脆性金屬。", isMystery: true }
+        ];
+
+        function createCard(data) {
+            const card = document.createElement('div');
+            // 預設顏色 class: uc-0 (白)
+            card.className = 'card uc-0'; 
+            card.dataset.currentColorIndex = 0; // 記錄目前顏色索引
+            
+            // 綁定答案資料
+            if (data.isMystery) {
+                card.dataset.type = data.name === "類鋁" ? 'eka-al' : 'eka-si';
+                card.dataset.ansG = data.g; // 用於揭曉顏色
+            } else {
+                card.dataset.ansR = data.r;
+                card.dataset.ansG = data.g;
+            }
+
+            // 內容 HTML
+            card.innerHTML = `
+                <div class="paint-btn" title="切換分類顏色"></div>
+                <div class="card-header">
+                    <span class="mass">${data.m}</span>
+                </div>
+                <div class="card-body">
+                    <div class="sym">${data.s}</div>
+                    <div class="name">${data.name}</div>
+                    <div class="desc">${data.desc}</div>
+                </div>
+            `;
+
+            // 1. 塗色按鈕邏輯
+            const paintBtn = card.querySelector('.paint-btn');
+            paintBtn.onclick = (e) => {
+                e.stopPropagation(); // 防止觸發卡牌選取
+                let idx = parseInt(card.dataset.currentColorIndex);
+                // 移除舊顏色 class
+                card.classList.remove('uc-' + idx);
+                // 計算新顏色 (0~7 循環)
+                idx = (idx + 1) % 8; 
+                // 套用新顏色
+                card.classList.add('uc-' + idx);
+                card.dataset.currentColorIndex = idx;
+            };
+
+            // 2. 卡牌選取邏輯
+            card.onclick = (e) => {
+                if (card.parentElement.classList.contains('slot')) {
+                    // 放回
+                    returnToDeck(card);
+                } else {
+                    // 選取
+                    selectCard(card);
+                }
+            };
+
+            // 3. 雙擊放大
+            card.ondblclick = (e) => {
+                e.stopPropagation();
+                document.getElementById('mTitle').innerText = data.name + " (" + data.s + ")";
+                document.getElementById('mDesc').innerText = data.desc;
+                modal.style.display = 'flex';
+            };
+
+            return card;
+        }
+
+        function selectCard(card) {
+            if (selectedCard === card) {
+                card.classList.remove('selected');
+                selectedCard = null;
+            } else {
+                if (selectedCard) selectedCard.classList.remove('selected');
+                card.classList.add('selected');
+                selectedCard = card;
+            }
+        }
+
+        function returnToDeck(card) {
+            card.classList.remove('pos-correct', 'pos-wrong');
+            deck.appendChild(card);
+            if (selectedCard) {
+                selectedCard.classList.remove('selected');
+                selectedCard = null;
+            }
+        }
+
+        function setupSlots() {
+            document.querySelectorAll('.slot').forEach(slot => {
+                slot.onclick = function() {
+                    if (selectedCard && !this.hasChildNodes()) {
+                        this.appendChild(selectedCard);
+                        selectedCard.classList.remove('selected');
+                        selectedCard = null;
+                    }
+                };
+            });
+        }
+
+        // --- 功能 1: 檢查位置 (不檢查顏色) ---
+        window.checkPositions = function() {
+            const slots = document.querySelectorAll('.slot');
+            let correct = 0;
+            slots.forEach(slot => {
+                if(slot.hasChildNodes()){
+                    const card = slot.firstChild;
+                    const slotR = parseInt(slot.dataset.r);
+                    const slotG = parseInt(slot.dataset.g);
+                    let isRight = false;
+
+                    if (card.dataset.type) { // 神秘元素
+                        if (card.dataset.type === 'eka-al' && slotR === 4 && slotG === 3) isRight = true;
+                        if (card.dataset.type === 'eka-si' && slotR === 4 && slotG === 4) isRight = true;
+                    } else { // 一般元素
+                        if (parseInt(card.dataset.ansR) === slotR && parseInt(card.dataset.ansG) === slotG) isRight = true;
+                    }
+
+                    // 視覺回饋 (只針對邊框)
+                    card.classList.remove('pos-correct', 'pos-wrong');
+                    if(isRight) {
+                        card.classList.add('pos-correct');
+                        correct++;
+                    } else {
+                        card.classList.add('pos-wrong');
+                    }
+                }
+            });
+            alert(`目前有 ${correct} 個元素擺放位置正確！`);
+        };
+
+        // --- 功能 2: 揭曉顏色分類 ---
+        window.toggleRevealColors = function() {
+            isRevealMode = !isRevealMode;
+            const container = document.querySelector('.table-container');
+            const btn = document.querySelector('.btn-reveal');
+            
+            if (isRevealMode) {
+                container.classList.add('reveal-mode'); // CSS 會強制覆蓋顏色
+                btn.innerText = "隱藏正確顏色 (回到學生視角)";
+                btn.style.background = "#e67e22";
+            } else {
+                container.classList.remove('reveal-mode');
+                btn.innerText = "2. 揭曉分類顏色";
+                btn.style.background = "#3498db";
+            }
+        };
+
+        window.closeModal = () => modal.style.display = 'none';
+
+        // 初始化
+        (function init() {
+            // 洗牌
+            const shuffled = [...elementsData].sort(() => Math.random() - 0.5);
+            shuffled.forEach(d => deck.appendChild(createCard(d)));
+            setupSlots();
+        })();
+
+    });
+    </script>
+</body>
+</html>
